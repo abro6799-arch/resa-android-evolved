@@ -1,0 +1,42 @@
+diff --git a/port/linux/platform/osw_linux.cpp b/port/linux/platform/osw_linux.cpp
+index d5d8025..fbefd1b 100644
+--- a/port/linux/platform/osw_linux.cpp
++++ b/port/linux/platform/osw_linux.cpp
+@@ -70,6 +70,29 @@ uint32 gGameState;
+ #ifdef __ANDROID__
+ // reSA: el estado del juego para el informe de un fallo (native/sa/android/sdl_main.cpp, Fallo)
+ extern "C" unsigned resa_estado_juego() { return (unsigned)gGameState; }
++// reSA: memory line every 3 s, to find what grows before an out-of-memory crash
++#include <malloc.h>
++#include <stdio.h>
++#include <time.h>
++static long ResaKB(const char *path, const char *key, size_t n) {
++    long kb = -1; char line[128]; FILE *f = fopen(path, "rb");
++    if (!f) return kb;
++    while (fgets(line, sizeof(line), f))
++        if (!__builtin_strncmp(line, key, n)) { sscanf(line + n, "%ld", &kb); break; }
++    fclose(f);
++    return kb;
++}
++static void ResaMemoria() {
++    static time_t last;
++    time_t now = time(NULL);
++    if (now - last < 3) return;
++    last = now;
++    struct mallinfo m = mallinfo();
++    fprintf(stderr, "mem: rss %ld MB, heap %zu MB, libre %ld MB\n",
++            ResaKB("/proc/self/status", "VmRSS:", 6) / 1024,
++            ((size_t)m.uordblks + (size_t)m.hblkhd) >> 20,
++            ResaKB("/proc/meminfo", "MemAvailable:", 13) / 1024);
++}
+ #endif
+ psGlobalType PsGlobal;
+ RwUInt32 dwTotalVideoMemory = 256u << 20;  // what GetVideoModeStringArray_ weighs a mode against
+@@ -2136,6 +2159,7 @@ static void WaitForFrameLimit()
+                     WaitForFrameLimit();
+ #ifdef __ANDROID__
+                     resa_fotograma();  // reSA: los fps (native/sa/android/estado_juego.cpp)
++                        ResaMemoria();
+ #endif
+                     RsEventHandler(rsIDLE, (void *)TRUE);
+                 }

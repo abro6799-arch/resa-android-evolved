@@ -1,0 +1,57 @@
+name: Build APK
+on: [push, workflow_dispatch]
+jobs:
+  apk:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - run: |
+          git config --global core.autocrlf false
+          git config --global core.longpaths true
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - name: Android tools
+        run: |
+          & "$env:ANDROID_HOME\cmdline-tools\latest\bin\sdkmanager.bat" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "ndk;29.0.14206865" "cmake;3.31.6"
+      - name: Sources and patches
+        shell: bash
+        run: |
+          set -e
+          git clone --filter=blob:none https://github.com/Almamu/sa_modern upstream/sa_modern
+          git -C upstream/sa_modern checkout c529eb8
+          for p in "$PWD"/patches/sa_modern/0*.patch; do
+            echo "$p"; git -C upstream/sa_modern apply "$p"
+          done
+          git clone --depth 1 --branch SDL2 https://github.com/libsdl-org/SDL upstream/SDL2
+          git clone --depth 1 --branch 1.24.3 https://github.com/kcat/openal-soft upstream/openal-soft
+          C="$(cygpath -u "$USERPROFILE")/.conan2/p"
+          git clone --depth 1 --branch v1.3.5 https://github.com/xiph/ogg "$C/ogg1/s/src"
+          git clone --depth 1 --branch v1.3.7 https://github.com/xiph/vorbis "$C/vorbi1/s/src"
+          mkdir -p "$C/b/ogg1/p/include"
+          cp -r "$C/ogg1/s/src/include/ogg" "$C/b/ogg1/p/include/"
+          {
+            echo '#pragma once'
+            echo '#include <stdint.h>'
+            for t in int16 uint16 int32 uint32 int64 uint64; do echo "typedef ${t}_t ogg_${t}_t;"; done
+          } > "$C/b/ogg1/p/include/ogg/config_types.h"
+          # the author's new button art isn't published: fall back to the old icons
+          [ -f assets/controls/gta_design.json ] || echo '{"source":"assets/new dessing","icons":{}}' > assets/controls/gta_design.json
+      - name: Keep the same signing key between builds
+        uses: actions/cache@v4
+        with: { path: .build/android/debug.keystore, key: resa-debug-keystore }
+      - name: Compile engine
+        run: python -I tools/sa_android.py --jobs 4
+      - name: Package APK
+        run: |
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\local\Android" | Out-Null
+          New-Item -ItemType Junction -Path "$env:RUNNER_TEMP\local\Android\Sdk" -Target $env:ANDROID_HOME | Out-Null
+          $env:LOCALAPPDATA = "$env:RUNNER_TEMP\local"
+          python -I tools/build_sa_apk.py
+      - uses: actions/upload-artifact@v4
+        with: { name: reSA-apk, path: dist/*.apk }
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: build-log, path: .build/sa-android/ninja.log.txt }
