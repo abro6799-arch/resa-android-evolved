@@ -1,0 +1,49 @@
+diff --git a/port/linux/platform/osw_linux.cpp b/port/linux/platform/osw_linux.cpp
+index fbefd1b..49fe972 100644
+--- a/port/linux/platform/osw_linux.cpp
++++ b/port/linux/platform/osw_linux.cpp
+@@ -82,11 +82,44 @@ static long ResaKB(const char *path, const char *key, size_t n) {
+     fclose(f);
+     return kb;
+ }
++// reSA: which mappings hold the memory (top 5 by RSS), every 15 s
++static void ResaMapas() {
++    static char name[128][48]; static long kb[128]; int count = 0, cur = -1;
++    FILE *f = fopen("/proc/self/smaps", "rb"); char line[512];
++    if (!f) return;
++    while (fgets(line, sizeof(line), f)) {
++        unsigned long from, to; int at = 0; long v;
++        if (sscanf(line, "%lx-%lx %*s %*s %*s %*s %n", &from, &to, &at) == 2 && at) {
++            char now[48]; snprintf(now, sizeof(now), "%.47s", line[at] ? line + at : "anon");
++            now[__builtin_strcspn(now, "\n")] = 0;
++            if (!now[0]) snprintf(now, sizeof(now), "anon");
++            for (cur = 0; cur < count && __builtin_strcmp(name[cur], now); cur++) {}
++            if (cur == count) {
++                if (count == 128) cur = 127;
++                else { __builtin_strcpy(name[cur], now); kb[cur] = 0; count++; }
++            }
++        } else if (cur >= 0 && sscanf(line, "Rss: %ld", &v) == 1) kb[cur] += v;
++    }
++    fclose(f);
++    fprintf(stderr, "mapas:");
++    for (int k = 0; k < 5; k++) {
++        int best = -1;
++        for (int i = 0; i < count; i++) if (kb[i] > 0 && (best < 0 || kb[i] > kb[best])) best = i;
++        if (best < 0) break;
++        fprintf(stderr, " %s=%ld", name[best], kb[best] / 1024); kb[best] = 0;
++    }
++    fprintf(stderr, " MB\n");
++}
+ static void ResaMemoria() {
+     static time_t last;
+     time_t now = time(NULL);
+     if (now - last < 3) return;
+     last = now;
++    static unsigned n;
++    if (n++ % 5 == 0) {
++        mallopt(-101, 0); // M_PURGE (Android 9+): give freed memory back to the system
++        ResaMapas();
++    }
+     struct mallinfo m = mallinfo();
+     fprintf(stderr, "mem: rss %ld MB, heap %zu MB, libre %ld MB\n",
+             ResaKB("/proc/self/status", "VmRSS:", 6) / 1024,
