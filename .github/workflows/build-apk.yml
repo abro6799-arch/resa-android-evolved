@@ -43,7 +43,7 @@ jobs:
         uses: actions/cache@v4
         with: { path: .build/android/debug.keystore, key: resa-debug-keystore }
       - name: Compile engine
-        run: python -I tools/sa_android.py --jobs 4
+        run: python -I tools/sa_android.py --jobs 4 --build-type Release
       - name: Package APK
         run: |
           New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\local\Android" | Out-Null

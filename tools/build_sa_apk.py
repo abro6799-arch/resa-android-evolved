@@ -24,11 +24,11 @@ NDK = Path(os.environ.get('LOCALAPPDATA', '')) / 'Android/Sdk/ndk/28.2.13676358'
 SYSROOT_LIB = NDK / 'toolchains/llvm/prebuilt/windows-x86_64/sysroot/usr/lib'
 # por ABI: la carpeta de las bibliotecas del motor, el triple del NDK (libc++_shared.so) y el APK
 ABIS = {
-    'arm64-v8a': (ROOT / '.build/sa-android', 'aarch64-linux-android', ROOT / 'dist/reSA-sa-arm64-debug.apk'),
-    'armeabi-v7a': (ROOT / '.build/sa-android-v7a', 'arm-linux-androideabi', ROOT / 'dist/reSA-sa-armv7-debug.apk'),
+    'arm64-v8a': (ROOT / '.build/sa-android', 'aarch64-linux-android', ROOT / 'dist/reSA-sa-arm64-release.apk'),
+    'armeabi-v7a': (ROOT / '.build/sa-android-v7a', 'arm-linux-androideabi', ROOT / 'dist/reSA-sa-armv7-release.apk'),
 }
 LIBCXX = SYSROOT_LIB / 'aarch64-linux-android/libc++_shared.so'
-SALIDA = ROOT / 'dist/reSA-sa-arm64-debug.apk'
+SALIDA = ROOT / 'dist/reSA-sa-arm64-release.apk'
 
 
 def buscar_so(nombre):
@@ -113,7 +113,7 @@ def main():
     # los recursos: el icono (android_sa/res)
     recursos = work / 'res.zip'
     ba.run(bt / 'aapt2.exe', 'compile', '--dir', JAVA / 'res', '-o', recursos)
-    ba.run(bt / 'aapt2.exe', 'link', '-I', target, '--manifest', JAVA / 'AndroidManifest.xml', '--debug-mode',
+    ba.run(bt / 'aapt2.exe', 'link', '-I', target, '--manifest', JAVA / 'AndroidManifest.xml',
            '-o', crudo, recursos)
     with zipfile.ZipFile(crudo, 'a') as z:
         for nombre, datos in dex:
